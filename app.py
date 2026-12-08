@@ -1,0 +1,127 @@
+# ÉTAPES 9 à 12 : recherche documentaire + LLM + prompt juridique + interface Streamlit
+# Lancer : python -m streamlit run app.py --server.fileWatcherType none
+import os
+
+import chromadb
+import streamlit as st
+from dotenv import load_dotenv
+from groq import Groq
+from sentence_transformers import SentenceTransformer
+
+st.set_page_config(page_title="Assistant fiscal marocain", page_icon="⚖️")
+
+# ==============================================================================
+# CONFIGURATION
+# ==============================================================================
+# La clé Groq est lue dans le fichier .env (ligne : GROQ_API_KEY=gsk_...)
+load_dotenv(override=True)   # relu à chaque rafraîchissement de la page
+CLE_GROQ = os.environ.get("GROQ_API_KEY", "")
+
+NOM_MODELE_EMBEDDINGS = "intfloat/multilingual-e5-small"   # le même que dans indexation.py
+DOSSIER_CHROMA = "chroma_db"
+NOM_COLLECTION = "fiscalite"
+MODELE_LLM = "openai/gpt-oss-120b"                          # modèle servi par Groq
+NB_PASSAGES = 6                                             # Top-k
+
+MESSAGE_ACCUEIL = "Bonjour, je réponds à vos questions sur la fiscalité marocaine (CGI 2026, IR, IS, TVA, ...)."
+
+# ==============================================================================
+# ÉTAPE 11 : PROMPT JURIDIQUE
+# ==============================================================================
+INSTRUCTIONS = """Tu es un assistant juridique spécialisé en fiscalité marocaine.
+Tu réponds en français, de façon claire et structurée.
+
+Règles à respecter strictement :
+1. Réponds UNIQUEMENT à partir des extraits fournis ci-dessous. N'utilise pas tes connaissances personnelles.
+2. Chaque affirmation (taux, montant, condition, délai) doit être suivie de sa référence entre parenthèses,
+   au format : (Article X – nom du document, p. N).
+3. N'invente jamais un taux, un montant ou un numéro d'article.
+4. Si les extraits ne permettent pas de répondre, dis : « Je ne trouve pas cette information dans les documents fournis. »
+5. Si plusieurs textes se contredisent, privilégie le Code Général des Impôts 2026 et signale la différence.
+6. Termine par : « Cette réponse est fournie à titre informatif et ne remplace pas l'avis d'un professionnel. »
+
+Extraits des textes fiscaux :
+{contexte}"""
+
+
+# ==============================================================================
+# CHARGEMENT (une seule fois) : modèle d'embeddings + base ChromaDB
+# ==============================================================================
+@st.cache_resource(show_spinner="Chargement de la base documentaire...")
+def charger_ressources():
+    modele = SentenceTransformer(NOM_MODELE_EMBEDDINGS)
+    collection = chromadb.PersistentClient(path=DOSSIER_CHROMA).get_collection(NOM_COLLECTION)
+    return modele, collection
+
+
+# ==============================================================================
+# ÉTAPE 9 : RECHERCHE DOCUMENTAIRE
+#   La question est vectorisée puis comparée aux vecteurs stockés -> Top-k passages
+# ==============================================================================
+def recherche_documentaire(question: str, k: int = NB_PASSAGES) -> list[dict]:
+    modele, collection = charger_ressources()
+    vecteur = modele.encode("query: " + question, normalize_embeddings=True).tolist()
+    r = collection.query(query_embeddings=[vecteur], n_results=k)
+    return [
+        {"texte": doc, **meta, "score": 1 - dist}
+        for doc, meta, dist in zip(r["documents"][0], r["metadatas"][0], r["distances"][0])
+    ]
+
+
+# ==============================================================================
+# ÉTAPE 10 : CONNEXION AU LLM (Groq) et génération de la réponse
+# ==============================================================================
+def generer_reponse(question: str, passages: list[dict]) -> str:
+    contexte = "\n\n---\n\n".join(
+        f"[{p['article']} – {p['source']}, p. {p['page']}]\n{p['texte']}" for p in passages
+    )
+    messages = [{"role": "system", "content": INSTRUCTIONS.format(contexte=contexte)}]
+    messages += st.session_state.messages[1:-1][-6:]      # les derniers échanges (mémoire courte)
+    messages.append({"role": "user", "content": question})
+    reponse = Groq(api_key=CLE_GROQ).chat.completions.create(model=MODELE_LLM, messages=messages, temperature=0.1)
+    return reponse.choices[0].message.content
+
+
+# ==============================================================================
+# ÉTAPE 12 : INTERFACE STREAMLIT
+# ==============================================================================
+if "messages" not in st.session_state:
+    st.session_state.messages = [{"role": "assistant", "content": MESSAGE_ACCUEIL}]
+
+with st.sidebar:
+    st.header("⚖️ Assistant fiscal")
+    st.caption("Sources : CGI 2026, Loi de finances (BO 7465 bis), guides IR, IS, TVA, TP.")
+    if st.button("Nouvelle conversation", use_container_width=True):
+        st.session_state.messages = [{"role": "assistant", "content": MESSAGE_ACCUEIL}]
+        st.rerun()
+
+st.title("Assistant juridique – Fiscalité marocaine")
+
+if not CLE_GROQ or CLE_GROQ.startswith("colle"):
+    st.error("Clé API Groq manquante : ouvrez le fichier .env et remplacez la valeur de GROQ_API_KEY par votre clé, "
+             "enregistrez, puis rafraîchissez cette page (F5).")
+    st.stop()
+
+charger_ressources()
+
+for m in st.session_state.messages:
+    with st.chat_message(m["role"]):
+        st.markdown(m["content"])
+
+question = st.chat_input("Posez votre question fiscale...")
+if question:
+    st.session_state.messages.append({"role": "user", "content": question})
+    with st.chat_message("user"):
+        st.markdown(question)
+
+    with st.chat_message("assistant"):
+        with st.spinner("Recherche dans les textes fiscaux..."):
+            passages = recherche_documentaire(question)
+            reponse = generer_reponse(question, passages)
+        st.markdown(reponse)
+        # ÉTAPE 13 (aide au test) : on affiche les passages utilisés pour vérifier les références
+        with st.expander("📚 Références juridiques utilisées"):
+            for p in passages:
+                st.markdown(f"**{p['article']}** — {p['source']}, page {p['page']} (similarité {p['score']:.2f})")
+                st.caption(p["texte"][:400] + "...")
+    st.session_state.messages.append({"role": "assistant", "content": reponse})

@@ -10,6 +10,10 @@ Le projet repose sur l'architecture **RAG** (*Retrieval-Augmented Generation*) :
 
 ---
 
+
+
+
+
 ## 🧭 Architecture du RAG
 
 ```

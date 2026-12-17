@@ -16,6 +16,11 @@ st.set_page_config(page_title="Assistant fiscal marocain", page_icon="⚖️")
 # La clé Groq est lue dans le fichier .env (ligne : GROQ_API_KEY=gsk_...)
 load_dotenv(override=True)   # relu à chaque rafraîchissement de la page
 CLE_GROQ = os.environ.get("GROQ_API_KEY", "")
+if not CLE_GROQ:              # en ligne (Streamlit Cloud) : la clé est dans Settings > Secrets
+    try:
+        CLE_GROQ = st.secrets.get("GROQ_API_KEY", "")
+    except Exception:
+        CLE_GROQ = ""
 
 NOM_MODELE_EMBEDDINGS = "intfloat/multilingual-e5-small"   # le même que dans indexation.py
 DOSSIER_CHROMA = "chroma_db"
@@ -47,10 +52,21 @@ Extraits des textes fiscaux :
 # ==============================================================================
 # CHARGEMENT (une seule fois) : modèle d'embeddings + base ChromaDB
 # ==============================================================================
-@st.cache_resource(show_spinner="Chargement de la base documentaire...")
+@st.cache_resource(show_spinner="Chargement de la base documentaire (la première fois, l'indexation prend quelques minutes)...")
 def charger_ressources():
+    client = chromadb.PersistentClient(path=DOSSIER_CHROMA)
+    try:
+        collection = client.get_collection(NOM_COLLECTION)
+        vide = collection.count() == 0
+    except Exception:
+        vide = True
+    if vide:   # base absente (ex. premier démarrage sur Streamlit Cloud) : on la construit
+        import extraction
+        import indexation
+        extraction.main()
+        indexation.main()
+        collection = client.get_collection(NOM_COLLECTION)
     modele = SentenceTransformer(NOM_MODELE_EMBEDDINGS)
-    collection = chromadb.PersistentClient(path=DOSSIER_CHROMA).get_collection(NOM_COLLECTION)
     return modele, collection
 
 
@@ -98,8 +114,8 @@ with st.sidebar:
 st.title("Assistant juridique – Fiscalité marocaine")
 
 if not CLE_GROQ or CLE_GROQ.startswith("colle"):
-    st.error("Clé API Groq manquante : ouvrez le fichier .env et remplacez la valeur de GROQ_API_KEY par votre clé, "
-             "enregistrez, puis rafraîchissez cette page (F5).")
+    st.error("Clé API Groq manquante : en local, mettez GROQ_API_KEY=... dans le fichier .env ; "
+             "sur Streamlit Cloud, ajoutez GROQ_API_KEY dans Settings > Secrets. Puis rafraîchissez (F5).")
     st.stop()
 
 charger_ressources()

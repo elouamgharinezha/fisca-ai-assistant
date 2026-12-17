@@ -148,3 +148,4 @@ L'application s'ouvre sur http://localhost:8501.
 - Yacine El Assouli
 - Laila Ait Salm
 - Asmae Argane
+- Nadia Oubail

@@ -1,8 +1,10 @@
 # ÉTAPES 7 et 8 : génération des embeddings + stockage des vecteurs dans ChromaDB
 # Lancer : python indexation.py   (à faire une seule fois, après extraction.py)
 import json
+from pathlib import Path
 
 import chromadb
+import numpy as np
 from sentence_transformers import SentenceTransformer
 
 # Modèle multilingue (français OK) qui accepte des textes longs (512 tokens).
@@ -10,6 +12,7 @@ from sentence_transformers import SentenceTransformer
 NOM_MODELE = "intfloat/multilingual-e5-small"
 DOSSIER_CHROMA = "chroma_db"
 NOM_COLLECTION = "fiscalite"
+DOSSIER_INDEX = Path("index")
 
 
 def main():
@@ -40,6 +43,14 @@ def main():
             metadatas=[{"source": c["source"], "article": c["article"], "page": c["page"]} for c in partie],
         )
     print(f"{collection.count()} vecteurs stockés dans {DOSSIER_CHROMA}/")
+
+    # Copie légère de l'index (versionnée dans Git) : l'app en ligne la charge
+    # directement, sans recalculer les embeddings (évite le "throttle" CPU de Streamlit Cloud).
+    DOSSIER_INDEX.mkdir(exist_ok=True)
+    np.save(DOSSIER_INDEX / "vecteurs.npy", vecteurs.astype(np.float32))
+    with open(DOSSIER_INDEX / "passages.json", "w", encoding="utf-8") as f:
+        json.dump(chunks, f, ensure_ascii=False)
+    print(f"Index exporté dans {DOSSIER_INDEX}/ (à committer)")
 
 
 if __name__ == "__main__":

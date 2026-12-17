@@ -1,8 +1,10 @@
 # ÉTAPES 9 à 12 : recherche documentaire + LLM + prompt juridique + interface Streamlit
 # Lancer : python -m streamlit run app.py --server.fileWatcherType none
+import json
 import os
 
 import chromadb
+import numpy as np
 import streamlit as st
 from dotenv import load_dotenv
 from groq import Groq
@@ -35,9 +37,12 @@ if not CLE_GROQ:              # en ligne (Streamlit Cloud) : la clé est dans Se
 
 NOM_MODELE_EMBEDDINGS = "intfloat/multilingual-e5-small"   # le même que dans indexation.py
 DOSSIER_CHROMA = "chroma_db"
+DOSSIER_INDEX = "index"                                     # index précalculé, versionné (voir indexation.py)
 NOM_COLLECTION = "fiscalite"
 MODELE_LLM = "openai/gpt-oss-120b"                          # modèle servi par Groq
 NB_PASSAGES = 6                                             # Top-k
+NB_PASSAGES_AJOUTES = 3                                     # passages pris dans les documents ajoutés
+MAX_PAGES_AJOUT = 30                                        # limite par PDF ajouté (CPU limité en ligne)
 
 MESSAGE_ACCUEIL = "Bonjour, je réponds à vos questions sur la fiscalité marocaine (CGI 2026, IR, IS, TVA, ...)."
 
@@ -65,19 +70,37 @@ Extraits des textes fiscaux :
 # ==============================================================================
 @st.cache_resource(show_spinner="Chargement de la base documentaire (la première fois, l'indexation prend quelques minutes)...")
 def charger_ressources():
+    modele = SentenceTransformer(NOM_MODELE_EMBEDDINGS)
+    if not os.path.isdir(DOSSIER_CHROMA) and os.path.exists(os.path.join(DOSSIER_INDEX, "vecteurs.npy")):
+        # En ligne : on charge l'index précalculé (index/), sans recalculer les embeddings
+        with open(os.path.join(DOSSIER_INDEX, "passages.json"), encoding="utf-8") as f:
+            chunks = json.load(f)
+        vecteurs = np.load(os.path.join(DOSSIER_INDEX, "vecteurs.npy"))
+        collection = chromadb.EphemeralClient().get_or_create_collection(
+            NOM_COLLECTION, metadata={"hnsw:space": "cosine"})
+        if collection.count() == 0:
+            for i in range(0, len(chunks), 500):
+                partie = chunks[i:i + 500]
+                collection.add(
+                    ids=[f"chunk-{i + j}" for j in range(len(partie))],
+                    documents=[c["texte"] for c in partie],
+                    embeddings=vecteurs[i:i + 500].tolist(),
+                    metadatas=[{"source": c["source"], "article": c["article"], "page": c["page"]} for c in partie],
+                )
+        return modele, collection
+
     client = chromadb.PersistentClient(path=DOSSIER_CHROMA)
     try:
         collection = client.get_collection(NOM_COLLECTION)
         vide = collection.count() == 0
     except Exception:
         vide = True
-    if vide:   # base absente (ex. premier démarrage sur Streamlit Cloud) : on la construit
+    if vide:   # base absente : on la construit (extraction + embeddings)
         import extraction
         import indexation
         extraction.main()
         indexation.main()
         collection = client.get_collection(NOM_COLLECTION)
-    modele = SentenceTransformer(NOM_MODELE_EMBEDDINGS)
     return modele, collection
 
 
@@ -87,12 +110,38 @@ def charger_ressources():
 # ==============================================================================
 def recherche_documentaire(question: str, k: int = NB_PASSAGES) -> list[dict]:
     modele, collection = charger_ressources()
-    vecteur = modele.encode("query: " + question, normalize_embeddings=True).tolist()
-    r = collection.query(query_embeddings=[vecteur], n_results=k)
-    return [
+    vecteur = modele.encode("query: " + question, normalize_embeddings=True)
+    r = collection.query(query_embeddings=[vecteur.tolist()], n_results=k)
+    passages = [
         {"texte": doc, **meta, "score": 1 - dist}
         for doc, meta, dist in zip(r["documents"][0], r["metadatas"][0], r["distances"][0])
     ]
+    # Documents ajoutés par l'utilisateur (propres à sa session) : on ajoute leurs meilleurs passages
+    ajoutes = st.session_state.get("passages_ajoutes", [])
+    if ajoutes:
+        scores = np.stack([p["vecteur"] for p in ajoutes]) @ vecteur
+        meilleurs = np.argsort(-scores)[:NB_PASSAGES_AJOUTES]
+        passages += [{**{c: v for c, v in ajoutes[i].items() if c != "vecteur"}, "score": float(scores[i])}
+                     for i in meilleurs]
+    return sorted(passages, key=lambda p: p["score"], reverse=True)
+
+
+def ajouter_document(nom: str, contenu: bytes) -> int:
+    """Découpe un PDF envoyé par l'utilisateur, le vectorise et le garde dans la session."""
+    import pymupdf
+    import extraction
+    modele, _ = charger_ressources()
+    with pymupdf.open(stream=contenu, filetype="pdf") as doc:
+        pages = [(num + 1, page.get_text()) for num, page in enumerate(doc) if num < MAX_PAGES_AJOUT]
+    chunks = extraction.decouper_en_articles(nom, pages)
+    if len(chunks) < 5:
+        chunks = extraction.decouper_en_pages(nom, pages)
+    chunks = [m for c in chunks for m in extraction.couper_si_trop_long(c) if m["texte"].strip()]
+    if not chunks:
+        return 0
+    vecteurs = modele.encode(["passage: " + c["texte"] for c in chunks], batch_size=16, normalize_embeddings=True)
+    st.session_state.passages_ajoutes += [{**c, "vecteur": v} for c, v in zip(chunks, vecteurs)]
+    return len(chunks)
 
 
 # ==============================================================================
@@ -114,6 +163,9 @@ def generer_reponse(question: str, passages: list[dict]) -> str:
 # ==============================================================================
 if "messages" not in st.session_state:
     st.session_state.messages = [{"role": "assistant", "content": MESSAGE_ACCUEIL}]
+if "passages_ajoutes" not in st.session_state:
+    st.session_state.passages_ajoutes = []
+    st.session_state.fichiers_ajoutes = {}
 
 with st.sidebar:
     st.header("⚖️ Assistant fiscal")
@@ -121,6 +173,20 @@ with st.sidebar:
     if st.button("Nouvelle conversation", use_container_width=True):
         st.session_state.messages = [{"role": "assistant", "content": MESSAGE_ACCUEIL}]
         st.rerun()
+
+    st.divider()
+    st.subheader("📄 Ajouter un document")
+    fichiers = st.file_uploader("PDF à interroger", type="pdf", accept_multiple_files=True,
+                                help=f"Le document est utilisé seulement dans votre session ({MAX_PAGES_AJOUT} pages max).")
+    for fichier in fichiers or []:
+        if fichier.name not in st.session_state.fichiers_ajoutes:
+            with st.spinner(f"Lecture de {fichier.name}..."):
+                st.session_state.fichiers_ajoutes[fichier.name] = ajouter_document(fichier.name, fichier.getvalue())
+    for nom, nb in st.session_state.fichiers_ajoutes.items():
+        if nb:
+            st.success(f"{nom} : {nb} passages ajoutés")
+        else:
+            st.warning(f"{nom} : aucun texte lisible (PDF scanné ?)")
 
 st.title("Assistant juridique – Fiscalité marocaine")
 

@@ -171,13 +171,45 @@ if "messages" not in st.session_state:
 if "passages_ajoutes" not in st.session_state:
     st.session_state.passages_ajoutes = []
     st.session_state.fichiers_ajoutes = {}
+if "historique" not in st.session_state:
+    st.session_state.historique = {}      # id -> {"titre": ..., "messages": [...]}
+    st.session_state.conv_id = 0
+
+
+def sauvegarder_conversation():
+    """Range la conversation en cours dans l'historique (si elle contient au moins une question)."""
+    questions = [m["content"] for m in st.session_state.messages if m["role"] == "user"]
+    if questions:
+        titre = questions[0] if len(questions[0]) <= 45 else questions[0][:45] + "…"
+        st.session_state.historique[st.session_state.conv_id] = {
+            "titre": titre, "messages": list(st.session_state.messages)}
+
+
+def nouvelle_conversation():
+    sauvegarder_conversation()
+    st.session_state.conv_id = max([st.session_state.conv_id, *st.session_state.historique]) + 1
+    st.session_state.messages = [{"role": "assistant", "content": MESSAGE_ACCUEIL}]
+
+
+def ouvrir_conversation(conv_id):
+    sauvegarder_conversation()
+    st.session_state.conv_id = conv_id
+    st.session_state.messages = list(st.session_state.historique[conv_id]["messages"])
+
 
 with st.sidebar:
     st.header("⚖️ Assistant fiscal")
     st.caption("Sources : CGI 2026, Loi de finances (BO 7465 bis), guides IR, IS, TVA, TP.")
-    if st.button("Nouvelle conversation", use_container_width=True):
-        st.session_state.messages = [{"role": "assistant", "content": MESSAGE_ACCUEIL}]
-        st.rerun()
+    st.button("➕ Nouvelle conversation", use_container_width=True, on_click=nouvelle_conversation)
+
+    st.subheader("🕘 Historique")
+    if not st.session_state.historique:
+        st.caption("Aucune conversation enregistrée.")
+    for conv_id in sorted(st.session_state.historique, reverse=True):     # la plus récente en haut
+        conv = st.session_state.historique[conv_id]
+        st.button(("▶ " if conv_id == st.session_state.conv_id else "") + conv["titre"],
+                  key=f"conv-{conv_id}", use_container_width=True,
+                  on_click=ouvrir_conversation, args=(conv_id,))
 
     st.divider()
     st.subheader("📄 Ajouter un document")

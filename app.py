@@ -10,6 +10,17 @@ from sentence_transformers import SentenceTransformer
 
 st.set_page_config(page_title="Assistant fiscal marocain", page_icon="⚖️")
 
+# Version "clean" : on masque les icônes de la barre du haut (Share, étoile, GitHub, menu),
+# en gardant le bouton qui rouvre la barre latérale.
+st.markdown(
+    """<style>
+    [data-testid="stToolbarActions"], [data-testid="stHeaderActionElements"],
+    [data-testid="stMainMenu"], [data-testid="stAppDeployButton"] {display: none !important;}
+    [data-testid="stHeader"] {background: transparent !important;}
+    </style>""",
+    unsafe_allow_html=True,
+)
+
 # ==============================================================================
 # CONFIGURATION
 # ==============================================================================

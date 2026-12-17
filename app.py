@@ -7,7 +7,7 @@ import chromadb
 import numpy as np
 import streamlit as st
 from dotenv import load_dotenv
-from groq import Groq
+from groq import Groq, RateLimitError
 from sentence_transformers import SentenceTransformer
 
 st.set_page_config(page_title="Assistant fiscal marocain", page_icon="⚖️")
@@ -152,9 +152,14 @@ def generer_reponse(question: str, passages: list[dict]) -> str:
         f"[{p['article']} – {p['source']}, p. {p['page']}]\n{p['texte']}" for p in passages
     )
     messages = [{"role": "system", "content": INSTRUCTIONS.format(contexte=contexte)}]
-    messages += st.session_state.messages[1:-1][-6:]      # les derniers échanges (mémoire courte)
+    # Mémoire courte : les 2 derniers échanges, raccourcis (limite de tokens par minute de Groq)
+    messages += [{"role": m["role"], "content": m["content"][:1500]} for m in st.session_state.messages[1:-1][-4:]]
     messages.append({"role": "user", "content": question})
-    reponse = Groq(api_key=CLE_GROQ).chat.completions.create(model=MODELE_LLM, messages=messages, temperature=0.1)
+    try:
+        reponse = Groq(api_key=CLE_GROQ).chat.completions.create(model=MODELE_LLM, messages=messages, temperature=0.1)
+    except RateLimitError:
+        return ("⏳ Trop de questions en peu de temps : la limite du service d'IA est atteinte. "
+                "Patientez une minute puis reposez votre question.")
     return reponse.choices[0].message.content
 
 

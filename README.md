@@ -1,7 +1,3 @@
-
-
-https://github.com/user-attachments/assets/2f70c048-7515-4281-9f6d-def70070e164
-
 # ⚖️ Assistant juridique RAG – Fiscalité marocaine
 
 Assistant conversationnel qui répond aux questions sur la **fiscalité marocaine** (CGI 2026, IR, IS, TVA, taxe professionnelle...) en s'appuyant **uniquement sur les textes officiels**, et qui **cite ses références juridiques** (article, document, page).
@@ -11,6 +7,12 @@ Le projet repose sur l'architecture **RAG** (*Retrieval-Augmented Generation*) :
 ---
 
 ## 🎬 Démonstration vidéo
+
+
+https://github.com/user-attachments/assets/8fb3f6ed-dc64-4116-88f0-7bb9f4f01ebc
+
+
+
 
 ---
 

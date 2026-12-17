@@ -19,7 +19,9 @@ Le projet repose sur l'architecture **RAG** (*Retrieval-Augmented Generation*) :
 
 ## 🎬 Démonstration vidéo
 
-https://github.com/user-attachments/assets/8fb3f6ed-dc64-4116-88f0-7bb9f4f01ebc
+![Démonstration de Fiscal AI : ajout d'un PDF, questions-réponses avec références, historique des conversations](demo/demo.gif)
+
+La démonstration montre l'ajout du PDF d'une société fictive (Atlas Digital), trois questions avec leurs références juridiques, puis la réouverture d'une conversation depuis l'historique. [Vidéo MP4](demo/demo.mp4)
 
 ---
 
@@ -44,6 +46,7 @@ https://github.com/user-attachments/assets/8fb3f6ed-dc64-4116-88f0-7bb9f4f01ebc
 ```
 fisca-ai-assistant/
 ├── Data/                  # Documents fiscaux (PDF) utilisés par l'assistant
+├── demo/                  # Vidéo de démonstration (GIF et MP4)
 ├── index/                 # Index précalculé (vecteurs + passages) chargé par l'app en ligne
 ├── RAG/                   # Exemple de RAG vu en cours (règlement intérieur)
 ├── .streamlit/config.toml # Configuration de Streamlit
@@ -140,7 +143,7 @@ L'application s'ouvre sur http://localhost:8501.
 
 ## 👥 Auteurs
 
-- Nezha Elouamghari
+- Nezha El Ouamghari
 - Asmae El Moukhair
 - Yacine El Assouli
 - Laila Ait Salm

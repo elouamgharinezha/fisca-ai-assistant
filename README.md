@@ -4,21 +4,24 @@ Assistant conversationnel qui répond aux questions sur la **fiscalité marocain
 
 Le projet repose sur l'architecture **RAG** (*Retrieval-Augmented Generation*) : les documents fiscaux sont découpés en articles, vectorisés et stockés dans **ChromaDB**. À chaque question, les passages les plus pertinents sont retrouvés puis transmis à un **LLM** (via Groq), qui rédige la réponse.
 
+🌐 **Application en ligne :** https://fisca-ai-assistant.streamlit.app/
+
+---
+
+## ✨ Fonctionnalités
+
+- **Questions-réponses** sur la fiscalité marocaine, avec la référence de chaque information (article, document, page)
+- **Références consultables** : les passages utilisés s'affichent sous chaque réponse
+- **Ajout de documents** : l'utilisateur peut charger un PDF (30 pages max) et l'interroger avec les textes fiscaux ; le document reste propre à sa session
+- **Historique** : « Nouvelle conversation » range la conversation en cours dans le menu, d'où on peut la rouvrir
+
 ---
 
 ## 🎬 Démonstration vidéo
 
-
 https://github.com/user-attachments/assets/8fb3f6ed-dc64-4116-88f0-7bb9f4f01ebc
 
-
-
-
 ---
-
-
-
-
 
 ## 🧭 Architecture du RAG
 
@@ -39,12 +42,13 @@ https://github.com/user-attachments/assets/8fb3f6ed-dc64-4116-88f0-7bb9f4f01ebc
 ## 🗂️ Structure du projet
 
 ```
-Exercice/
+fisca-ai-assistant/
 ├── Data/                  # Documents fiscaux (PDF) utilisés par l'assistant
-│   └── _non_utilises/     # Doublons et CGI 2014 (périmé), ignorés
+├── index/                 # Index précalculé (vecteurs + passages) chargé par l'app en ligne
 ├── RAG/                   # Exemple de RAG vu en cours (règlement intérieur)
+├── .streamlit/config.toml # Configuration de Streamlit
 ├── extraction.py          # Étapes 5-6 : extraction du texte + découpage en articles
-├── indexation.py          # Étapes 7-8 : embeddings + stockage dans ChromaDB
+├── indexation.py          # Étapes 7-8 : embeddings + stockage dans ChromaDB et index/
 ├── app.py                 # Étapes 9-12 : recherche, LLM, prompt juridique, interface
 ├── test_recherche.py      # Étape 13 : test de la recherche documentaire
 ├── requirements.txt       # Bibliothèques Python
@@ -86,7 +90,7 @@ Exercice/
 ## 🚀 Installation et lancement
 
 ### 1. Prérequis
-- Python 3.12
+- Python 3.12 ou plus récent
 - Une clé API Groq gratuite : https://console.groq.com/keys
 
 ### 2. Installer les bibliothèques
@@ -103,8 +107,9 @@ GROQ_API_KEY=gsk_votre_cle_ici
 ### 4. Construire la base documentaire (une seule fois)
 ```bash
 python extraction.py     # PDF -> chunks.json
-python indexation.py     # chunks.json -> chroma_db/
+python indexation.py     # chunks.json -> chroma_db/ et index/
 ```
+Après un changement dans `Data/`, relancer ces deux commandes puis publier le dossier `index/` sur GitHub.
 
 ### 5. Lancer l'application
 ```bash
@@ -127,15 +132,16 @@ L'application s'ouvre sur http://localhost:8501.
 9. **Recherche documentaire** : les 6 passages les plus proches de la question (similarité cosinus)
 10. **Connexion au LLM** via l'API Groq
 11. **Prompt juridique** : réponse uniquement à partir des extraits, citation obligatoire `(Article X – document, p. N)`, refus si l'information est absente, avertissement final
-12. **Interface Streamlit** : chat, historique, affichage des références utilisées
-13. **Tests** des réponses et des références (voir ci-dessous)
-
+12. **Interface Streamlit** : chat, historique des conversations, ajout de PDF, affichage des références utilisées
+13. **Tests** des réponses et des références
+14. **Déploiement** sur Streamlit Community Cloud
 
 ---
 
-## 👤 Auteurs
+## 👥 Auteurs
 
-**Elouamghari Nezha** – Asmae El Moukhair 
-Yacine El Assouli
-Laila Ait Salm 
-Asmae argane
+- Nezha Elouamghari
+- Asmae El Moukhair
+- Yacine El Assouli
+- Laila Ait Salm
+- Asmae Argane

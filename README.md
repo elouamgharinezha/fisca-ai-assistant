@@ -135,5 +135,7 @@ L'application s'ouvre sur http://localhost:8501.
 
 ## 👤 Auteurs
 
-**Elouamghari Nezha** – *Formation / Module*
-<!-- Ajoutez vos liens : LinkedIn, GitHub... -->
+**Elouamghari Nezha** – Asmae El Moukhair 
+Yacine El Assouli
+Laila Ait Salm 
+Asmae argane
